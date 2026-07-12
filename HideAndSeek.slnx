@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="HideAndSeek.Core/HideAndSeek.Core.csproj" />
+  <Project Path="HideAndSeek.Plugin/HideAndSeek.Plugin.csproj" />
+  <Project Path="HideAndSeek.Tests/HideAndSeek.Tests.csproj" />
+</Solution>
