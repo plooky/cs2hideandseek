@@ -19,10 +19,10 @@ public sealed class HideAndSeekPlugin : BasePlugin
     private readonly SeekerRotation rotation = new();
     private readonly HashSet<ulong> currentSeekers = new();
     private PluginConfig config = new();
-    private bool adminPaused;
+    private bool adminStopped;
 
     public override string ModuleName => "HideAndSeek";
-    public override string ModuleVersion => "0.1.3";
+    public override string ModuleVersion => "0.1.4";
     public override string ModuleAuthor => "plooky";
     public override string ModuleDescription => "Hide and Seek game mode controller.";
 
@@ -42,7 +42,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
 
         if (hotReload)
         {
-            adminPaused = false;
+            adminStopped = false;
             Server.NextFrame(() => StartOrRestart("Hide and Seek hot reload"));
         }
     }
@@ -51,7 +51,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
     {
         ApplyServerCvars();
 
-        if (adminPaused || !config.AutoStart)
+        if (adminStopped || !config.AutoStart)
         {
             return HookResult.Continue;
         }
@@ -93,7 +93,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
         {
             if (player == null)
             {
-                command.ReplyToCommand($"{Prefix} Usage: css_hns start|pause|restart|reset|team <ct|t>|threshold <number>|bunny <on|off>|force <player> [player]");
+                command.ReplyToCommand($"{Prefix} Usage: css_hns start|stop|restart|reset|team <ct|t>|threshold <number>|bunny <on|off>|force <player> [player]");
                 return;
             }
 
@@ -106,14 +106,15 @@ public sealed class HideAndSeekPlugin : BasePlugin
         {
             case "start":
             case "resume":
-                adminPaused = false;
+                adminStopped = false;
                 StartOrRestart("Hide and Seek started by admin");
                 command.ReplyToCommand($"{Prefix} Started.");
                 break;
+            case "stop":
             case "pause":
-                adminPaused = true;
-                command.ReplyToCommand($"{Prefix} Paused. Use !hns start when players are ready.");
-                Server.PrintToChatAll($"{Prefix} Hide and Seek is paused.");
+                adminStopped = true;
+                command.ReplyToCommand($"{Prefix} Stopped. Use !hns start when players are ready.");
+                Server.PrintToChatAll($"{Prefix} Hide and Seek is stopped.");
                 break;
             case "restart":
                 StartOrRestart("Hide and Seek round restarted by admin");
@@ -141,7 +142,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
                 PrintStatus(command);
                 break;
             default:
-                command.ReplyToCommand($"{Prefix} Unknown action. Usage: !hns start|pause|restart|reset|team|threshold|bunny|force|status");
+                command.ReplyToCommand($"{Prefix} Unknown action. Usage: !hns start|stop|restart|reset|team|threshold|bunny|force|status");
                 break;
         }
     }
@@ -162,19 +163,19 @@ public sealed class HideAndSeekPlugin : BasePlugin
     private void OpenMenu(CCSPlayerController player)
     {
         var menu = new ChatMenu("Hide and Seek");
-        menu.AddMenuOption(adminPaused ? "Start" : "Restart round", (admin, _) =>
+        menu.AddMenuOption(adminStopped ? "Start" : "Restart round", (admin, _) =>
         {
-            adminPaused = false;
+            adminStopped = false;
             StartOrRestart("Hide and Seek started from menu");
             admin.PrintToChat($"{Prefix} Round restart queued.");
         });
-        menu.AddMenuOption(adminPaused ? "Resume" : "Pause", (admin, _) =>
+        menu.AddMenuOption(adminStopped ? "Start" : "Stop", (admin, _) =>
         {
-            adminPaused = !adminPaused;
-            admin.PrintToChat(adminPaused ? $"{Prefix} Paused." : $"{Prefix} Resumed.");
-            if (!adminPaused)
+            adminStopped = !adminStopped;
+            admin.PrintToChat(adminStopped ? $"{Prefix} Stopped." : $"{Prefix} Started.");
+            if (!adminStopped)
             {
-                StartOrRestart("Hide and Seek resumed from menu");
+                StartOrRestart("Hide and Seek started from menu");
             }
         });
         menu.AddMenuOption("Reset rotation", (admin, _) =>
@@ -350,7 +351,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
         }
 
         rotation.BeginRound(currentSeekers);
-        adminPaused = false;
+        adminStopped = false;
         StartOrRestart("Hide and Seek seekers forced by admin");
     }
 
@@ -359,7 +360,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
         var players = ActivePlayers();
         var desiredSeekers = DesiredSeekerCount(players.Count);
         var hiders = Math.Max(0, players.Count - desiredSeekers);
-        command.ReplyToCommand($"{Prefix} paused={adminPaused}, players={players.Count}, desired_seekers={desiredSeekers}, hiders={hiders}, threshold={config.TwoSeekerHiderThreshold}, seeker_team={NormalizeTeamName(config.SeekerTeam)}, bunny_mode={config.BunnyMode}");
+        command.ReplyToCommand($"{Prefix} stopped={adminStopped}, players={players.Count}, desired_seekers={desiredSeekers}, hiders={hiders}, threshold={config.TwoSeekerHiderThreshold}, seeker_team={NormalizeTeamName(config.SeekerTeam)}, bunny_mode={config.BunnyMode}");
     }
 
     private void StartOrRestart(string reason)
