@@ -5,7 +5,7 @@ A CounterStrikeSharp Hide-and-Seek game-mode controller for Counter-Strike 2.
 ## Requirements
 
 - .NET 10 SDK
-- CounterStrikeSharp API 1.0.370 or a compatible newer version
+- CounterStrikeSharp API 1.0.381 or a compatible newer version
 
 ## Public server mode
 
@@ -20,7 +20,10 @@ Place an optional `maps.json` beside the plugin to enable voting every three
 completed rounds. Use at least six different numeric Workshop IDs. Each
 value has a Title and optional internal Name, SeekerTeam (CT or T),
 MapEquipment (leave all equipment to the map), and MapCountdown (skip
-the server hold). For example, one entry might look like this.
+the server hold). An optional HiderSlots target adds lower-priority shared
+starts at existing hider positions for small maps. It defaults to zero.
+Check both the entity count and the number of live players before relying
+on shared starts for a full server. A sample entry follows.
 
 ```json
 { "3567294048": { "Title": "Parkour", "Name": "hns_parkour_nodoors", "MapCountdown": true } }

@@ -10,7 +10,7 @@ namespace HideAndSeek.Plugin;
 public sealed partial class HideAndSeekPlugin
 {
     private sealed record MapSettings(string Title, string Name = "", bool MapCountdown = false,
-        string? SeekerTeam = null, bool MapEquipment = false);
+        string? SeekerTeam = null, bool MapEquipment = false, int HiderSlots = 0);
     private Dictionary<string, MapSettings> maps = new();
     private string currentMap = "", requested = "";
     private double loadDeadline, ballotEnd;
@@ -41,7 +41,7 @@ public sealed partial class HideAndSeekPlugin
         round.ResetVoteCounter();
         if (maps.Count == 0) return;
         currentMap = "";
-        Server.NextFrame(ApplyWorkshopRules);
+        ScheduleWorkshopRules();
         IdentifyMap("", name);
         if (!Ready)
         {
