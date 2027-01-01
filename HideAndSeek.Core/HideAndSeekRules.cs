@@ -29,7 +29,7 @@ public static class HideAndSeekRules
             throw new ArgumentOutOfRangeException(nameof(playerCount));
         }
 
-        if (playerCount == 0)
+        if (playerCount < 3)
         {
             return 0;
         }

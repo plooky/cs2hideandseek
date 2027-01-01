@@ -40,6 +40,8 @@ public sealed partial class HideAndSeekPlugin
         round.Cancel();
         round.ResetVoteCounter();
         if (maps.Count == 0) return;
+        currentMap = "";
+        Server.NextFrame(ApplyWorkshopRules);
         IdentifyMap("", name);
         if (!Ready)
         {

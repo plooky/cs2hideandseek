@@ -26,6 +26,12 @@ the server hold). For example, one entry might look like this.
 { "3567294048": { "Title": "Parkour", "Name": "hns_parkour_nodoors", "MapCountdown": true } }
 ```
 
+Map profiles take precedence over the default seeker team in the admin menu.
+Run `css_hns status` to see the effective team, countdown owner, server clock,
+spawn counts and living players on each side. The living counts include
+bots for capacity tests. The rotation and vote only count humans. Workshop
+mode keeps cheats off and disables teammate collision for shared starts.
+
 For other maps the server holds seekers for the first 30 seconds. They can
 look around, cannot attack, and are protected from other players. All
 players can reopen a ballot with `!hnsvote`. Five alternatives and Extend
