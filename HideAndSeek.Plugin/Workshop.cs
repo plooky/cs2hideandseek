@@ -120,6 +120,7 @@ public sealed partial class HideAndSeekPlugin
     private void FinishMenus()
     {
         vote = null;
+        if (menus.Count == 0) return;
         foreach (var player in Utilities.GetPlayers())
             if (menus.TryGetValue(PlayerIdOrZero(player), out var instance) &&
                 ReferenceEquals(MenuManager.GetActiveMenu(player), instance)) instance.Close();
