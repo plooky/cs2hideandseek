@@ -7,12 +7,41 @@ A CounterStrikeSharp Hide-and-Seek game-mode controller for Counter-Strike 2.
 - .NET 10 SDK
 - CounterStrikeSharp API 1.0.370 or a compatible newer version
 
+## Public server mode
+
+Use CS2 custom mode, disable automatic team balancing, buying, default pistols
+and the shared freeze. The plugin assigns teams before spawn and resolves
+seven-minute rounds. With 3–11 players there is one seeker, with 12–22 two,
+and with 23 or more three. A hider who kills a seeker earns the next free
+turn. The queue survives map changes. Any free third spot goes to a random
+remaining hider. Only humans on active teams count.
+
+Place an optional `maps.json` beside the plugin to enable voting every three
+completed rounds. Use at least six different numeric Workshop IDs. Each
+value has a Title and optional internal Name, SeekerTeam (CT or T),
+MapEquipment (leave all equipment to the map), and MapCountdown (skip
+the server hold). For example, one entry might look like this.
+
+```json
+{ "3567294048": { "Title": "Parkour", "Name": "hns_parkour_nodoors", "MapCountdown": true } }
+```
+
+For other maps the server holds seekers for the first 30 seconds. They can
+look around, cannot attack, and are protected from other players. All
+players can reopen a ballot with `!hnsvote`. Five alternatives and Extend
+are available for 15 seconds. Each player votes once. Ties are broken at
+random. A vote with no responses chooses one of the five alternatives.
+
 ## Build and test
 
 ```text
 dotnet test HideAndSeek.Tests/HideAndSeek.Tests.csproj -c Release
 dotnet build HideAndSeek.Plugin/HideAndSeek.Plugin.csproj -c Release
 ```
+
+For a server with a pinned API assembly pass
+`-p:CounterStrikeSharpApiPath=/absolute/path/to/CounterStrikeSharp.API.dll`
+to the build. Use a matching CounterStrikeSharp runtime on the server.
 
 ## Install
 

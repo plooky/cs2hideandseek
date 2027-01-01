@@ -75,7 +75,7 @@ public sealed class SeekerRotationTests
         rotation.RecordKill(victimId: 4, attackerId: 2, victimWasSeeker: false, attackerWasSeeker: true);
         rotation.RecordKill(victimId: 2, attackerId: 5, victimWasSeeker: true, attackerWasSeeker: false);
 
-        Assert.Equal(new[] { 3UL, 5UL }, rotation.ChooseNextSeekers(new[] { 3UL, 4UL, 5UL, 6UL }, seekerCount: 2));
+        Assert.Equal(new[] { 5UL, 3UL }, rotation.ChooseNextSeekers(new[] { 3UL, 4UL, 5UL, 6UL }, seekerCount: 2));
     }
 
     [Fact]

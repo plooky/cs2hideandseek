@@ -34,6 +34,7 @@ public static class HideAndSeekRules
             return 0;
         }
 
+        if (playerCount >= 23) return 3;
         var singleSeekerHiderCount = Math.Max(0, playerCount - 1);
         return GetSeekerCount(singleSeekerHiderCount, twoSeekerHiderThreshold);
     }
