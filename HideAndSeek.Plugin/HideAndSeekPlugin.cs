@@ -22,7 +22,7 @@ public sealed partial class HideAndSeekPlugin : BasePlugin
     private bool adminStopped;
 
     public override string ModuleName => "HideAndSeek";
-    public override string ModuleVersion => "0.2.1";
+    public override string ModuleVersion => "0.2.2";
     public override string ModuleAuthor => "plooky";
     public override string ModuleDescription => "Hide and Seek game mode controller.";
 
@@ -319,7 +319,9 @@ public sealed partial class HideAndSeekPlugin : BasePlugin
         command.ReplyToCommand($"{Prefix} map={currentMap}, live={round.Live}, rounds={round.Completed}, queue={rotation.Waiting.Count}, holding={round.Holding(Server.CurrentTime)}, stopped={adminStopped}, players={players.Count}, desired_seekers={desiredSeekers}, hiders={hiders}, threshold={config.TwoSeekerHiderThreshold}, seeker_team={EffectiveSide}, bunny_mode={config.BunnyMode}");
         if (Rules is not { } rules) return;
         var alive = Utilities.GetPlayers().Where(p => p.IsValid && p.PawnIsAlive).ToList();
-        command.ReplyToCommand($"{Prefix} countdown={(Profile?.MapCountdown == true ? "map" : "server")}, round_seconds={rules.RoundTime}, slots={Server.MaxPlayers}, spawns_t={rules.SpawnPointCount_Terrorist}, spawns_ct={rules.SpawnPointCount_CT}, alive_t={alive.Count(p => p.TeamNum == (int)CsTeam.Terrorist)}, alive_ct={alive.Count(p => p.TeamNum == (int)CsTeam.CounterTerrorist)}");
+        int hiderStarts = Utilities.FindAllEntitiesByDesignerName<SpawnPoint>(HiderCsTeam() == CsTeam.CounterTerrorist ?
+            "info_player_counterterrorist" : "info_player_terrorist").Count(p => p.IsValid && p.Enabled);
+        command.ReplyToCommand($"{Prefix} countdown={(Profile?.MapCountdown == true ? "map" : "server")}, round_seconds={rules.RoundTime}, slots={Server.MaxPlayers}, hider_starts={hiderStarts}, spawns_t={rules.SpawnPointCount_Terrorist}, spawns_ct={rules.SpawnPointCount_CT}, alive_t={alive.Count(p => p.TeamNum == (int)CsTeam.Terrorist)}, alive_ct={alive.Count(p => p.TeamNum == (int)CsTeam.CounterTerrorist)}");
     }
 
     private void StartOrRestart(string reason)
