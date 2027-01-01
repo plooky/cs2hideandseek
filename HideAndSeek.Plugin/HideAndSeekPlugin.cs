@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace HideAndSeek.Plugin;
 
-public sealed class HideAndSeekPlugin : BasePlugin
+public sealed partial class HideAndSeekPlugin : BasePlugin
 {
     private const string Prefix = "[HNS]";
     private static readonly string[] AdminPermission = { "@hns/admin" };
@@ -22,7 +22,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
     private bool adminStopped;
 
     public override string ModuleName => "HideAndSeek";
-    public override string ModuleVersion => "0.1.4";
+    public override string ModuleVersion => "0.2.0";
     public override string ModuleAuthor => "plooky";
     public override string ModuleDescription => "Hide and Seek game mode controller.";
 
@@ -35,50 +35,13 @@ public sealed class HideAndSeekPlugin : BasePlugin
         AddCommand("css_hns", "Open the Hide and Seek admin menu.", OnHnsCommand);
         AddCommand("css_hns_reload", "Reload Hide and Seek configuration.", OnReloadCommand);
 
-        RegisterEventHandler<EventRoundStart>(OnRoundStart);
-        RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
-
-        Logger.LogInformation("Hide and Seek plugin loaded. Server CVars will be applied after game initialization.");
-
-        if (hotReload)
+        InstallRoundHandlers();
+        Logger.LogInformation("Hide and Seek loaded with {Count} maps.", maps.Count);
+        if (hotReload) Server.NextFrame(() =>
         {
-            adminStopped = false;
-            Server.NextFrame(() => StartOrRestart("Hide and Seek hot reload"));
-        }
-    }
-
-    private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
-    {
-        ApplyServerCvars();
-
-        if (adminStopped || !config.AutoStart)
-        {
-            return HookResult.Continue;
-        }
-
-        ApplyTeamsForRound();
-        return HookResult.Continue;
-    }
-
-    private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
-    {
-        var victim = @event.Userid;
-        if (!TryGetPlayerId(victim, out var victimId))
-        {
-            return HookResult.Continue;
-        }
-
-        ulong? attackerId = null;
-        if (TryGetPlayerId(@event.Attacker, out var parsedAttackerId))
-        {
-            attackerId = parsedAttackerId;
-        }
-
-        var victimWasSeeker = currentSeekers.Contains(victimId);
-        var attackerWasSeeker = attackerId.HasValue && currentSeekers.Contains(attackerId.Value);
-        rotation.RecordKill(victimId, attackerId, victimWasSeeker, attackerWasSeeker);
-
-        return HookResult.Continue;
+            MapStarted(Server.MapName);
+            StartOrRestart("Hide and Seek hot reload");
+        });
     }
 
     private void OnHnsCommand(CCSPlayerController? player, CommandInfo command)
@@ -93,7 +56,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
         {
             if (player == null)
             {
-                command.ReplyToCommand($"{Prefix} Usage: css_hns start|stop|restart|reset|team <ct|t>|threshold <number>|bunny <on|off>|force <player> [player]");
+                command.ReplyToCommand($"{Prefix} Usage: css_hns start|stop|restart|reset|team <ct|t>|threshold <number>|bunny <on|off>|force <player> [player] [player]");
                 return;
             }
 
@@ -113,6 +76,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
             case "stop":
             case "pause":
                 adminStopped = true;
+                CancelRound();
                 command.ReplyToCommand($"{Prefix} Stopped. Use !hns start when players are ready.");
                 Server.PrintToChatAll($"{Prefix} Hide and Seek is stopped.");
                 break;
@@ -172,6 +136,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
         menu.AddMenuOption(adminStopped ? "Start" : "Stop", (admin, _) =>
         {
             adminStopped = !adminStopped;
+            if (adminStopped) CancelRound();
             admin.PrintToChat(adminStopped ? $"{Prefix} Stopped." : $"{Prefix} Started.");
             if (!adminStopped)
             {
@@ -244,7 +209,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
             return;
         }
 
-        var team = NormalizeTeamName(command.GetArg(2));
+        var team = command.GetArg(2).Trim().ToUpperInvariant();
         if (team != "CT" && team != "T")
         {
             command.ReplyToCommand($"{Prefix} Seeker team must be CT or T.");
@@ -308,7 +273,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
     {
         if (command.ArgCount <= 2)
         {
-            command.ReplyToCommand($"{Prefix} Usage: !hns force <player name, slot, or steamid64> [second player]");
+            command.ReplyToCommand($"{Prefix} Usage: !hns force <player name, slot, or steamid64> [player] [player]");
             return;
         }
 
@@ -331,26 +296,7 @@ public sealed class HideAndSeekPlugin : BasePlugin
 
     private void ForceSeekers(IEnumerable<ulong> seekerIds)
     {
-        var players = ActivePlayers();
-        var forced = seekerIds.Where(id => id != 0).Distinct().ToList();
-        var seekerCount = DesiredSeekerCount(players.Count);
-        if (forced.Count > seekerCount)
-        {
-            forced = forced.Take(seekerCount).ToList();
-        }
-
-        var filler = players
-            .Select(PlayerIdOrZero)
-            .Where(id => id != 0 && !forced.Contains(id));
-        forced.AddRange(filler.Take(Math.Max(0, seekerCount - forced.Count)));
-
-        currentSeekers.Clear();
-        foreach (var id in forced)
-        {
-            currentSeekers.Add(id);
-        }
-
-        rotation.BeginRound(currentSeekers);
+        forcedNext = seekerIds.Where(id => id != 0).Distinct().Take(3).ToArray();
         adminStopped = false;
         StartOrRestart("Hide and Seek seekers forced by admin");
     }
@@ -360,91 +306,51 @@ public sealed class HideAndSeekPlugin : BasePlugin
         var players = ActivePlayers();
         var desiredSeekers = DesiredSeekerCount(players.Count);
         var hiders = Math.Max(0, players.Count - desiredSeekers);
-        command.ReplyToCommand($"{Prefix} stopped={adminStopped}, players={players.Count}, desired_seekers={desiredSeekers}, hiders={hiders}, threshold={config.TwoSeekerHiderThreshold}, seeker_team={NormalizeTeamName(config.SeekerTeam)}, bunny_mode={config.BunnyMode}");
+        command.ReplyToCommand($"{Prefix} map={currentMap}, live={round.Live}, rounds={round.Completed}, queue={rotation.Waiting.Count}, holding={round.Holding(Server.CurrentTime)}, stopped={adminStopped}, players={players.Count}, desired_seekers={desiredSeekers}, hiders={hiders}, threshold={config.TwoSeekerHiderThreshold}, seeker_team={NormalizeTeamName(config.SeekerTeam)}, bunny_mode={config.BunnyMode}");
     }
 
     private void StartOrRestart(string reason)
     {
+        CancelRound();
         ApplyServerCvars();
-        if (!ApplyTeamsForRound())
-        {
-            return;
-        }
-
         Server.PrintToChatAll($"{Prefix} {reason}.");
         Server.ExecuteCommand("mp_restartgame 1");
     }
 
     private void ResetRotation()
     {
+        replay = [];
         rotation.Reset();
         currentSeekers.Clear();
     }
 
-    private bool ApplyTeamsForRound()
+    private void PrepareTeams()
     {
+        ReleaseAll();
+        round.Cancel();
+        roster.Clear();
+        if (!Enabled || !Ready || round.VoteDue || Rules?.WarmupPeriod != false) return;
         var players = ActivePlayers();
-        var seekerCount = DesiredSeekerCount(players.Count);
-        var hiderCount = Math.Max(0, players.Count - seekerCount);
-        if (!HideAndSeekRules.HasValidBalance(hiderCount, seekerCount))
-        {
-            Server.PrintToChatAll($"{Prefix} Waiting for more hiders than seekers.");
-            return false;
-        }
-
-        var connectedIds = players.Select(PlayerIdOrZero).Where(id => id != 0).ToHashSet();
-        currentSeekers.RemoveWhere(id => !connectedIds.Contains(id));
-
-        var eligibleHiders = connectedIds.Where(id => !currentSeekers.Contains(id));
-        var nextSeekers = rotation.ChooseNextSeekers(eligibleHiders, seekerCount).ToList();
-        if (nextSeekers.Count < seekerCount)
-        {
-            foreach (var id in connectedIds)
-            {
-                if (nextSeekers.Count >= seekerCount)
-                {
-                    break;
-                }
-
-                if (!nextSeekers.Contains(id))
-                {
-                    nextSeekers.Add(id);
-                }
-            }
-        }
-
-        if (!HideAndSeekRules.HasValidBalance(players.Count - nextSeekers.Count, nextSeekers.Count))
-        {
-            Server.PrintToChatAll($"{Prefix} Waiting for team balance before starting Hide and Seek.");
-            return false;
-        }
-
-        var seekerTeam = SeekerCsTeam();
-        var hiderTeam = HiderCsTeam();
+        var active = players.Select(PlayerIdOrZero).ToHashSet();
+        if (active.Count < 3) return;
+        var count = DesiredSeekerCount(active.Count);
+        var hiders = active.Except(rotation.CurrentSeekers);
+        var selected = rotation.ChooseNextSeekers(hiders, count, forcedNext.Concat(replay), Random.Shared, active);
+        if (!HideAndSeekRules.HasValidBalance(active.Count - selected.Count, selected.Count)) return;
         currentSeekers.Clear();
-        foreach (var id in nextSeekers)
-        {
-            currentSeekers.Add(id);
-        }
-
+        currentSeekers.UnionWith(selected);
+        roster.UnionWith(active);
         foreach (var player in players)
         {
-            var id = PlayerIdOrZero(player);
-            var targetTeam = currentSeekers.Contains(id) ? seekerTeam : hiderTeam;
-            if ((CsTeam)player.TeamNum != targetTeam)
-            {
-                player.SwitchTeam(targetTeam);
-            }
+            var team = currentSeekers.Contains(PlayerIdOrZero(player)) ? SeekerCsTeam() : HiderCsTeam();
+            if ((CsTeam)player.TeamNum != team) player.SwitchTeam(team);
         }
-
-        rotation.BeginRound(currentSeekers);
-        return true;
     }
 
     private List<CCSPlayerController> ActivePlayers()
     {
         return Utilities.GetPlayers()
-            .Where(player => player.IsValid && !player.IsBot)
+            .Where(player => PlayerIdOrZero(player) != 0)
             .Where(player => (CsTeam)player.TeamNum == CsTeam.Terrorist || (CsTeam)player.TeamNum == CsTeam.CounterTerrorist)
             .ToList();
     }
@@ -496,12 +402,12 @@ public sealed class HideAndSeekPlugin : BasePlugin
             return 0;
         }
 
-        return player.AuthorizedSteamID?.SteamId64 ?? (ulong)(player.Slot + 1);
+        return player.AuthorizedSteamID?.SteamId64 ?? 0;
     }
 
     private CsTeam SeekerCsTeam()
     {
-        return NormalizeTeamName(config.SeekerTeam) == "T" ? CsTeam.Terrorist : CsTeam.CounterTerrorist;
+        return NormalizeTeamName(Profile?.SeekerTeam ?? config.SeekerTeam) == "T" ? CsTeam.Terrorist : CsTeam.CounterTerrorist;
     }
 
     private CsTeam HiderCsTeam()
@@ -526,6 +432,10 @@ public sealed class HideAndSeekPlugin : BasePlugin
 
     private void ApplyServerCvars()
     {
+        Server.ExecuteCommand("mp_freezetime 0; mp_buytime 0; mp_buy_anywhere 0; mp_startmoney 0");
+        Server.ExecuteCommand("mp_roundtime 7; mp_roundtime_defuse 7; mp_roundtime_hostage 7");
+        Server.ExecuteCommand("mp_ignore_round_win_conditions 1; mp_maxrounds 0; mp_timelimit 0; mp_halftime 0");
+        Server.ExecuteCommand("mp_endmatch_votenextmap 0; mp_match_end_changelevel 0; mp_match_end_restart 0");
         Server.ExecuteCommand("bot_quota 0");
         Server.ExecuteCommand("mp_autokick 0");
         Server.ExecuteCommand("mp_autoteambalance 0");

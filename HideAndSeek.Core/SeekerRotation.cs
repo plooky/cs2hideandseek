@@ -10,7 +10,9 @@ public sealed class SeekerRotation
     private readonly HashSet<ulong> seekersWhoKilledHiders = new();
     private readonly List<ulong> qualifyingCandidates = new();
     private readonly HashSet<ulong> hidersWhoDiedWithoutSeeker = new();
-    private readonly List<ulong> hidersWhoKilledSeekers = new();
+    // This queue survives map changes and resets of the ordinary rotation.
+    private readonly List<ulong> waiting = new();
+    public IReadOnlyList<ulong> Waiting => waiting.AsReadOnly();
     private readonly List<ulong> repeatSeekers = new();
 
     public IReadOnlyList<ulong> CurrentSeekers => currentSeekers.AsReadOnly();
@@ -27,7 +29,7 @@ public sealed class SeekerRotation
         seekersWhoKilledHiders.Clear();
         qualifyingCandidates.Clear();
         hidersWhoDiedWithoutSeeker.Clear();
-        hidersWhoKilledSeekers.Clear();
+        waiting.RemoveAll(currentSeekers.Contains);
         repeatSeekers.Clear();
     }
 
@@ -37,7 +39,6 @@ public sealed class SeekerRotation
         seekersWhoKilledHiders.Clear();
         qualifyingCandidates.Clear();
         hidersWhoDiedWithoutSeeker.Clear();
-        hidersWhoKilledSeekers.Clear();
         repeatSeekers.Clear();
     }
 
@@ -53,7 +54,7 @@ public sealed class SeekerRotation
             if (attackerId.HasValue && attackerId.Value != 0 && attackerId.Value != victimId && !attackerWasSeeker)
             {
                 qualifyingCandidates.Add(attackerId.Value);
-                hidersWhoKilledSeekers.Add(attackerId.Value);
+                if (!waiting.Contains(attackerId.Value)) waiting.Add(attackerId.Value);
                 return;
             }
 
@@ -79,7 +80,15 @@ public sealed class SeekerRotation
         }
     }
 
-    public IReadOnlyList<ulong> ChooseNextSeekers(IEnumerable<ulong> eligibleHiderIds, int seekerCount)
+    public void StartLiveRound(IEnumerable<ulong> selected, IEnumerable<ulong> connected)
+    {
+        var active = new HashSet<ulong>(connected);
+        waiting.RemoveAll(id => !active.Contains(id));
+        BeginRound(selected);
+    }
+
+    public IReadOnlyList<ulong> ChooseNextSeekers(IEnumerable<ulong> eligibleHiderIds, int seekerCount,
+        IEnumerable<ulong>? forced = null, Random? random = null, HashSet<ulong>? connected = null)
     {
         if (eligibleHiderIds == null)
         {
@@ -94,23 +103,31 @@ public sealed class SeekerRotation
         var eligibleHiders = new HashSet<ulong>(DistinctNonZero(eligibleHiderIds));
         var result = new List<ulong>(seekerCount);
 
+        Fill(result, waiting, connected ?? eligibleHiders, seekerCount);
+        if (forced != null) Fill(result, forced, connected ?? eligibleHiders, seekerCount);
+        int ordinary = Math.Min(2, seekerCount);
         if (seekerCount == 1)
         {
-            AddLastEligible(result, hidersWhoKilledSeekers, eligibleHiders, seekerCount);
             if (!FirstEligibleWasHiderDeathWithoutSeeker(eligibleHiders))
             {
-                AddLastEligible(result, repeatSeekers, null, seekerCount);
+                AddLastEligible(result, repeatSeekers, connected, seekerCount);
             }
             AddFirstEligible(result, qualifyingCandidates, eligibleHiders, seekerCount);
         }
         else
         {
-            AddFirstEligible(result, qualifyingCandidates, eligibleHiders, Math.Min(seekerCount, result.Count + 1));
-            AddLastEligible(result, qualifyingCandidates, eligibleHiders, Math.Min(seekerCount, result.Count + 1));
+            AddFirstEligible(result, qualifyingCandidates, eligibleHiders, Math.Min(ordinary, result.Count + 1));
+            AddLastEligible(result, qualifyingCandidates, eligibleHiders, Math.Min(ordinary, result.Count + 1));
         }
 
-        Fill(result, currentSeekers, null, seekerCount);
-        Fill(result, eligibleHiders, eligibleHiders, seekerCount);
+        Fill(result, currentSeekers, connected, ordinary);
+        Fill(result, eligibleHiders, eligibleHiders, ordinary);
+        if (result.Count < seekerCount)
+        {
+            var pool = eligibleHiders.Except(result).ToArray();
+            if (pool.Length > 0) result.Add(pool[(random ?? new Random()).Next(pool.Length)]);
+        }
+        if (connected != null) Fill(result, connected, connected, seekerCount);
 
         return result;
     }
