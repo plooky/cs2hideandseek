@@ -1,5 +1,6 @@
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Entities.Constants;
 using CounterStrikeSharp.API.Modules.Utils;
 using HideAndSeek.Core;
@@ -97,6 +98,7 @@ public sealed partial class HideAndSeekPlugin
     private void StartRound()
     {
         ApplyServerCvars();
+        if (maps.Count != 0) Server.NextFrame(ApplyWorkshopRules);
         if (!Enabled || !Ready || round.Live || round.VoteDue || Rules?.WarmupPeriod != false)
         {
             if (!round.Live) ReleaseAll();
@@ -119,6 +121,17 @@ public sealed partial class HideAndSeekPlugin
         }
         if (Profile?.MapEquipment != true) Server.NextFrame(EnsureKnives);
         if (round.Holding(Server.CurrentTime)) Server.PrintToChatAll($"{Prefix} Hide now! Seekers released in 30 seconds.");
+    }
+
+    // Workshop logic_auto outputs can run after server.cfg and after round_start.
+    // Leave the map's doors, teleports, equipment and health triggers alone.
+    private void ApplyWorkshopRules()
+    {
+        Server.ExecuteCommand("sv_cheats 0; mp_freezetime 0; mp_solid_teammates 0; mp_buytime 0");
+        Server.ExecuteCommand("mp_roundtime 7; mp_roundtime_defuse 7; mp_roundtime_hostage 7");
+        Server.ExecuteCommand($"sv_visiblemaxplayers {Server.MaxPlayers}");
+        if (Rules is { WarmupPeriod: false } rules && rules.RoundTime != LiveRound.Duration)
+            rules.RoundTime = LiveRound.Duration;
     }
 
     private void EnsureKnives()
@@ -165,6 +178,8 @@ public sealed partial class HideAndSeekPlugin
         }
         if (now < nextCheck) return;
         nextCheck = now + 0.15;
+        if (maps.Count != 0 && ConVar.Find("sv_cheats") is { } cheats && cheats.GetPrimitiveValue<bool>())
+            cheats.SetValue(false);
         if (ProcessVote(now) || !Enabled || !Ready || Rules is not { WarmupPeriod: false } rules) return;
         if (!round.Live)
         {

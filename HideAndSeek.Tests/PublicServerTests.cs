@@ -6,6 +6,9 @@ namespace HideAndSeek.Tests;
 public class PublicServerTests
 {
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 0)]
+    [InlineData(2, 0)]
     [InlineData(3, 1)]
     [InlineData(11, 1)]
     [InlineData(12, 2)]

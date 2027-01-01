@@ -22,7 +22,7 @@ public sealed partial class HideAndSeekPlugin : BasePlugin
     private bool adminStopped;
 
     public override string ModuleName => "HideAndSeek";
-    public override string ModuleVersion => "0.2.0";
+    public override string ModuleVersion => "0.2.1";
     public override string ModuleAuthor => "plooky";
     public override string ModuleDescription => "Hide and Seek game mode controller.";
 
@@ -149,8 +149,13 @@ public sealed partial class HideAndSeekPlugin : BasePlugin
             StartOrRestart("Hide and Seek rotation reset from menu");
             admin.PrintToChat($"{Prefix} Rotation reset.");
         });
-        menu.AddMenuOption($"Seeker side: {NormalizeTeamName(config.SeekerTeam)}", (admin, _) =>
+        menu.AddMenuOption($"Seeker side: {EffectiveSide}", (admin, _) =>
         {
+            if (Profile?.SeekerTeam != null)
+            {
+                admin.PrintToChat($"{Prefix} This map requires {EffectiveSide} seekers.");
+                return;
+            }
             config.SeekerTeam = NormalizeTeamName(config.SeekerTeam) == "CT" ? "T" : "CT";
             SaveConfig();
             ResetRotation();
@@ -203,6 +208,11 @@ public sealed partial class HideAndSeekPlugin : BasePlugin
 
     private void SetTeamCommand(CommandInfo command)
     {
+        if (Profile?.SeekerTeam != null)
+        {
+            command.ReplyToCommand($"{Prefix} This map requires {EffectiveSide} seekers.");
+            return;
+        }
         if (command.ArgCount <= 2)
         {
             command.ReplyToCommand($"{Prefix} Usage: !hns team ct|t");
@@ -306,7 +316,10 @@ public sealed partial class HideAndSeekPlugin : BasePlugin
         var players = ActivePlayers();
         var desiredSeekers = DesiredSeekerCount(players.Count);
         var hiders = Math.Max(0, players.Count - desiredSeekers);
-        command.ReplyToCommand($"{Prefix} map={currentMap}, live={round.Live}, rounds={round.Completed}, queue={rotation.Waiting.Count}, holding={round.Holding(Server.CurrentTime)}, stopped={adminStopped}, players={players.Count}, desired_seekers={desiredSeekers}, hiders={hiders}, threshold={config.TwoSeekerHiderThreshold}, seeker_team={NormalizeTeamName(config.SeekerTeam)}, bunny_mode={config.BunnyMode}");
+        command.ReplyToCommand($"{Prefix} map={currentMap}, live={round.Live}, rounds={round.Completed}, queue={rotation.Waiting.Count}, holding={round.Holding(Server.CurrentTime)}, stopped={adminStopped}, players={players.Count}, desired_seekers={desiredSeekers}, hiders={hiders}, threshold={config.TwoSeekerHiderThreshold}, seeker_team={EffectiveSide}, bunny_mode={config.BunnyMode}");
+        if (Rules is not { } rules) return;
+        var alive = Utilities.GetPlayers().Where(p => p.IsValid && p.PawnIsAlive).ToList();
+        command.ReplyToCommand($"{Prefix} countdown={(Profile?.MapCountdown == true ? "map" : "server")}, round_seconds={rules.RoundTime}, slots={Server.MaxPlayers}, spawns_t={rules.SpawnPointCount_Terrorist}, spawns_ct={rules.SpawnPointCount_CT}, alive_t={alive.Count(p => p.TeamNum == (int)CsTeam.Terrorist)}, alive_ct={alive.Count(p => p.TeamNum == (int)CsTeam.CounterTerrorist)}");
     }
 
     private void StartOrRestart(string reason)
@@ -405,9 +418,11 @@ public sealed partial class HideAndSeekPlugin : BasePlugin
         return player.AuthorizedSteamID?.SteamId64 ?? 0;
     }
 
+    private string EffectiveSide => NormalizeTeamName(Profile?.SeekerTeam ?? config.SeekerTeam);
+
     private CsTeam SeekerCsTeam()
     {
-        return NormalizeTeamName(Profile?.SeekerTeam ?? config.SeekerTeam) == "T" ? CsTeam.Terrorist : CsTeam.CounterTerrorist;
+        return EffectiveSide == "T" ? CsTeam.Terrorist : CsTeam.CounterTerrorist;
     }
 
     private CsTeam HiderCsTeam()
