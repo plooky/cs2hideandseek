@@ -22,7 +22,7 @@ public sealed partial class HideAndSeekPlugin : BasePlugin
     private bool adminStopped;
 
     public override string ModuleName => "HideAndSeek";
-    public override string ModuleVersion => "0.2.2";
+    public override string ModuleVersion => "0.2.3";
     public override string ModuleAuthor => "plooky";
     public override string ModuleDescription => "Hide and Seek game mode controller.";
 

@@ -28,12 +28,12 @@ public sealed partial class HideAndSeekPlugin
     private void InstallRoundHandlers()
     {
         LoadMaps();
-        if (maps.Count != 0) RegisterListener<Listeners.OnConVarChanged>(KeepWorkshopRules);
         RegisterListener<Listeners.OnMapStart>(MapStarted);
         RegisterListener<Listeners.OnMapEnd>(() =>
         {
             CancelRound();
-            FinishMenus();
+            vote = null;
+            menus.Clear();
             round.ResetVoteCounter();
             proxy = null;
             currentMap = "";
@@ -168,6 +168,7 @@ public sealed partial class HideAndSeekPlugin
         if (now < nextCheck) return;
         nextCheck = now + 0.15;
         if (ProcessVote(now) || !Enabled || !Ready || Rules is not { } rules) return;
+        if (maps.Count != 0) KeepWorkshopRules();
         if (rules.WarmupPeriod)
         {
             if (now >= nextRestart && ActivePlayers().Count >= 3)
